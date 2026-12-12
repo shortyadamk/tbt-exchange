@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -40,13 +43,17 @@ class MainActivity : Activity() {
         get() = prefs.getString("extras", "EUR,CHF,JPY,GBP")!!.split(",")
         set(v) = prefs.edit().putString("extras", v.joinToString(",")).apply()
 
+    private val card = Color.parseColor("#1F3A54")
+    private val gold = Color.parseColor("#F2B441")
+    private val muted = Color.parseColor("#AFC0D1")
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
 
         amount = EditText(this).apply {
             id = View.generateViewId()
-            hint = "Amount"
-            textSize = 28f
+            hint = "0"
+            setSingleLine()
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             addTextChangedListener(object : TextWatcher {
                 override fun afterTextChanged(s: Editable?) = update()
@@ -55,30 +62,65 @@ class MainActivity : Activity() {
             })
             requestFocus()
         }
-        result = text(28f).apply { setTextIsSelectable(true); maxLines = 1
-            setAutoSizeTextTypeUniformWithConfiguration(12, 28, 1, 2) }
+        result = text(30f, bold = true).apply { setTextIsSelectable(true); setSingleLine() }
+        amount.typeface = Typeface.DEFAULT_BOLD
+        for (v in listOf(amount, result)) {
+            v.gravity = Gravity.CENTER
+            v.setPadding(dp(4), 0, dp(4), 0)
+        }
         fromSpinner = Spinner(this)
         toSpinner = Spinner(this)
 
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.logo)
+                contentDescription = "Tourist by Trade"
+                adjustViewBounds = true
+            }, LinearLayout.LayoutParams(-2, dp(44)))
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(link("Refresh") { if (!loading) fetch() })
+            addView(link("Settings") { settings() })
+        }
+        val swap = text(26f, bold = true).apply {
+            text = "⇄"
+            contentDescription = "Swap currencies"
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            setTextColor(Color.parseColor("#14283C"))
+            background = rounded(gold, 24)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val a = from
+                val b = to
+                from = b
+                to = a
+                fromSpinner.setSelection(codes.indexOf(b).coerceAtLeast(0))
+                toSpinner.setSelection(codes.indexOf(a).coerceAtLeast(0))
+                update()
+            }
+        }
         val top = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(card, 16)
+            setPadding(dp(8), dp(12), dp(8), dp(12))
             addView(column(amount, fromSpinner), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(swap, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(column(result, toSpinner), LinearLayout.LayoutParams(0, -2, 1f))
         }
         others = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        status = text(13f)
-        val credit = text(13f).apply {
-            text = "Rates By Exchange Rate API"
-            paint.isUnderlineText = true
-            setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.exchangerate-api.com")))
-            }
+        status = text(13f, muted)
+        val credit = link("Rates By Exchange Rate API") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.exchangerate-api.com")))
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            addView(top)
-            addView(others)
-            addView(status)
+            addView(header)
+            addView(top, spaced(16))
+            addView(others, spaced(8))
+            addView(status, spaced(8))
             addView(credit)
         }
         setContentView(ScrollView(this).apply { addView(root) })
@@ -93,20 +135,58 @@ class MainActivity : Activity() {
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
-    private fun text(size: Float) = TextView(this).apply {
+    private fun text(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
         textSize = size
+        setTextColor(color)
+        if (bold) typeface = Typeface.DEFAULT_BOLD
         setPadding(dp(4), dp(8), dp(4), dp(8))
     }
 
+    private fun link(label: String, action: () -> Unit) = text(14f, gold).apply {
+        text = label
+        setPadding(dp(8), dp(14), dp(8), dp(14))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { action() }
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun spaced(top: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
+
+    private fun name(code: String) =
+        runCatching { Currency.getInstance(code).displayName }.getOrDefault(code)
+
     private fun column(value: View, picker: View) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(4), 0, dp(4), 0)
         addView(value, LinearLayout.LayoutParams(-1, dp(64)))
-        addView(picker, LinearLayout.LayoutParams(-1, dp(56)))
+        addView(picker, LinearLayout.LayoutParams(-1, dp(72)))
+    }
+
+    // Closed: bold code over its name. Open: code and name side by side.
+    private fun adapter() = object : ArrayAdapter<String>(this, 0, codes) {
+        override fun getView(pos: Int, old: View?, parent: ViewGroup) =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                addView(text(22f, bold = true).apply { text = codes[pos]; setPadding(0, 0, 0, 0) })
+                addView(text(12f, muted).apply {
+                    text = name(codes[pos]); gravity = Gravity.CENTER
+                    maxLines = 2; setPadding(0, 0, 0, 0)
+                })
+            }
+        override fun getDropDownView(pos: Int, old: View?, parent: ViewGroup) =
+            text(16f).apply {
+                text = "${codes[pos]}  ${name(codes[pos])}"
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+            }
     }
 
     private fun setup(spinner: Spinner, selected: String, save: (String) -> Unit) {
-        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, codes)
+        spinner.adapter = adapter()
         spinner.setSelection(codes.indexOf(selected).coerceAtLeast(0))
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
@@ -171,32 +251,41 @@ class MainActivity : Activity() {
     private fun update() {
         if (!::others.isInitialized) return
         result.text = convert(to)
+        // One shared size keeps the two main numbers matched, even when one is long.
+        val size = when (maxOf(amount.length(), result.length())) {
+            in 0..7 -> 30f
+            in 8..9 -> 24f
+            in 10..12 -> 19f
+            else -> 15f
+        }
+        amount.textSize = size
+        result.textSize = size
         others.removeAllViews()
         for (code in extras) {
-            val row = LinearLayout(this)
-            row.addView(text(22f).apply { text = code }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(text(22f).apply { text = convert(code); setTextIsSelectable(true) })
-            others.addView(row)
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(card, 12)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+            val label = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(text(18f, bold = true).apply { text = code })
+                addView(text(13f, muted).apply { text = name(code) })
+                isBaselineAligned = true
+            }
+            row.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(text(20f).apply { text = convert(code); setTextIsSelectable(true) })
+            others.addView(row, spaced(8))
         }
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, 1, 0, "Settings")
-        menu.add(0, 2, 1, "Refresh")
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == 1) settings() else if (item.itemId == 2 && !loading) fetch()
-        return true
     }
 
     private fun settings() {
         val list = codes.toTypedArray()
+        val labels = codes.map { "$it  ${name(it)}" }.toTypedArray()
         val checked = BooleanArray(list.size) { list[it] in extras }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Choose 4 or 5 currencies")
-            .setMultiChoiceItems(list, checked) { _, i, on -> checked[i] = on }
+            .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
             .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
             .show()

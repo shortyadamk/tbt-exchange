@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="TBT Exchange"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        android:theme="@style/App">
         <activity android:name=".MainActivity"
             android:windowSoftInputMode="stateVisible" />
         <activity android:name=".SplashActivity" android:exported="true"
