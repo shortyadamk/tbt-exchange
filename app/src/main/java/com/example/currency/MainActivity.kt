@@ -284,7 +284,7 @@ class MainActivity : Activity() {
         val labels = codes.map { "$it  ${name(it)}" }.toTypedArray()
         val checked = BooleanArray(list.size) { list[it] in extras }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Choose 4 or 5 currencies")
+            .setTitle("Select up to 7 currencies")
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
             .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
@@ -292,10 +292,10 @@ class MainActivity : Activity() {
         // Override the click so an invalid choice keeps the dialog open.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val picked = list.filterIndexed { i, _ -> checked[i] }
-            if (picked.size in 4..5) {
+            if (picked.size in 1..7) {
                 extras = picked; update(); dialog.dismiss()
             } else {
-                Toast.makeText(this, "You have ${picked.size} selected. Pick 4 or 5.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "You have ${picked.size} selected. Pick 1 to 7.", Toast.LENGTH_SHORT).show()
             }
         }
     }
