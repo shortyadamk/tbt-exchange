@@ -1,0 +1,46 @@
+name: Build and release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number, like 1.0.0"
+        required: true
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unpack uploaded zip
+        run: |
+          if ls *.zip >/dev/null 2>&1; then
+            unzip -q "$(ls -t *.zip | head -1)" -d "$RUNNER_TEMP/src"
+            rsync -a --exclude .github/ "$RUNNER_TEMP/src/CurrencyApp/" ./
+            rm *.zip
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add -A
+            git diff --cached --quiet || git commit -m "Unpack project"
+            git push
+          fi
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.9"
+      - name: Build and publish
+        env:
+          APP_VERSION: ${{ inputs.version }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "KEYSTORE_BASE64 secret is missing"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "TBTExchange-v$APP_VERSION.apk"
+          gh release create "v$APP_VERSION" TBTExchange-*.apk --title "v$APP_VERSION" --target "$(git rev-parse HEAD)"
