@@ -79,7 +79,7 @@ class MainActivity : Activity() {
                 adjustViewBounds = true
             }, LinearLayout.LayoutParams(-2, dp(44)))
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(link("Refresh") { if (!loading) fetch() })
+            addView(link("Refresh") { if (!loading) fetch(manual = true) })
             addView(link("Settings") { settings() })
         }
         val swap = text(26f, bold = true).apply {
@@ -203,15 +203,21 @@ class MainActivity : Activity() {
             rates = r.keys().asSequence().associateWith { r.getDouble(it) }
             codes = rates.keys.sorted()
             val date = Date(data.getLong("time_last_update_unix") * 1000)
-            status.text = "Rates from " + DateFormat.getDateTimeInstance().format(date)
+            val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+            val next = Date(data.getLong("time_next_update_unix") * 1000)
+            var info = "Rates from " + format.format(date) + "\nNext update due " + format.format(next)
+            val checked = prefs.getLong("checked", 0)
+            if (checked > 0) info += "\nLast checked " + format.format(Date(checked))
+            status.text = info
         }
         setup(fromSpinner, from) { from = it }
         setup(toSpinner, to) { to = it }
         update()
     }
 
-    private fun fetch() {
+    private fun fetch(manual: Boolean = false) {
         loading = true
+        if (manual) toast("Checking for new rates…")
         if (rates.isEmpty()) status.text = "Getting rates…"
         thread {
             val json = runCatching {
@@ -224,8 +230,17 @@ class MainActivity : Activity() {
             }.getOrNull()
             runOnUiThread {
                 loading = false
+                if (manual) {
+                    val old = prefs.getString("json", null)
+                    toast(when {
+                        json == null -> "Couldn’t connect. Check your internet."
+                        old != null && JSONObject(old).getLong("time_last_update_unix") ==
+                            JSONObject(json).getLong("time_last_update_unix") -> "You already have the latest rates"
+                        else -> "Rates updated"
+                    })
+                }
                 if (json != null) {
-                    prefs.edit().putString("json", json)
+                    prefs.edit().putLong("checked", System.currentTimeMillis()).putString("json", json)
                         .putLong("next", JSONObject(json).getLong("time_next_update_unix")).apply()
                     load(json)
                 } else if (rates.isEmpty()) {
@@ -236,6 +251,8 @@ class MainActivity : Activity() {
             }
         }
     }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     private fun convert(code: String): String {
         val value = amount.text.toString().replace(',', '.').toDoubleOrNull() ?: return "—"
