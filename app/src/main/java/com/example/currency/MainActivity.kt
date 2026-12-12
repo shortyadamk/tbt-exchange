@@ -3,6 +3,7 @@ package com.example.currency
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
@@ -123,7 +124,22 @@ class MainActivity : Activity() {
             addView(status, spaced(8))
             addView(credit)
         }
-        setContentView(ScrollView(this).apply { addView(root) })
+        val calculator = text(17f, Color.parseColor("#14283C"), bold = true).apply {
+            text = "Calculator"
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(14))
+            background = rounded(gold, 24)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openCalculator() }
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(ScrollView(context).apply { addView(root) }, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(calculator, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(dp(16), dp(8), dp(16), dp(16))
+            })
+        })
         load(prefs.getString("json", null))
     }
 
@@ -253,6 +269,20 @@ class MainActivity : Activity() {
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    private fun openCalculator() {
+        val standard = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)
+        if (runCatching { startActivity(standard.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+
+        // Some phones don't register their calculator, so look for it by package name.
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val app = packageManager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo }
+            .filter { it.packageName.contains("calc", ignoreCase = true) }
+            .maxByOrNull { it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM }
+        val found = app?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
+        if (found != null) startActivity(found) else toast("No calculator app found")
+    }
 
     private fun convert(code: String): String {
         val value = amount.text.toString().replace(',', '.').toDoubleOrNull() ?: return "—"
